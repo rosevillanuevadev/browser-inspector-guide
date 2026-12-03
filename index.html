@@ -1,0 +1,377 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex">
+<title>Using the Browser Inspector to Diagnose Site Issues</title>
+<style>
+body{font-family:-apple-system,Segoe UI,Helvetica,Arial,sans-serif;max-width:860px;margin:40px auto;padding:0 24px;color:#1e1e1e;line-height:1.55;font-size:15px}
+h1{font-size:28px;margin-bottom:4px}h2{margin-top:36px;font-size:22px}h3{font-size:17px;margin-top:24px}
+.note{color:#666;font-size:13px;margin-bottom:28px}
+table{border-collapse:collapse;width:100%;font-size:13px;margin:12px 0}
+th,td{border:1px solid #ccc;padding:7px 9px;text-align:left;vertical-align:top}th{background:#f3f3f3}
+figure{margin:0}code,pre{background:#f4f4f4;border-radius:4px;font-size:12.5px}code{padding:1px 4px}pre{padding:14px;overflow-x:auto;white-space:pre-wrap}
+blockquote{border-left:4px solid #bbb;margin:12px 0;padding:4px 16px;color:#333}
+body > div[style*="background-color:#e"]{padding:12px 16px;border-radius:6px;margin:14px 0}
+.redacted{background:#d9d9d9;color:#555;border-radius:6px;padding:40px 16px;text-align:center;font-style:italic;margin:16px 0}
+hr{border:0;border-top:1px solid #ddd;margin:32px 0}
+</style></head><body>
+<h1>Using the Browser Inspector to Diagnose Site Issues</h1>
+<p class="note">Internal support guide, shared as a writing sample. The company name, role titles, internal tools and screenshots are replaced with bracketed placeholders.</p>
+<p>Use this guide when a site issue cannot be explained from the dashboard alone - a button that does nothing, an image that will not load, a layout that looks broken, or a page that loads slowly. The browser inspector (also called developer tools or DevTools) lets an [agent] see the page's underlying code, errors, and network activity to pinpoint what is going wrong. This is a diagnosis tool: use it to understand the issue and gather precise details before escalating. [agents] do not write or hand over CSS, and any change made in the inspector is temporary and local to your own browser. For CSS scope, see the internal CSS policy guide.</p>
+
+<ul>
+<li><a href="#what-it-can-do">What the Inspector can and cannot do</a></li>
+<li><a href="#opening">Opening the Inspector and ruling out the browser first</a></li>
+<li><a href="#console">Console tab: errors and missing assets</a></li>
+<li><a href="#network">Network tab: slow or failed resources</a></li>
+<li><a href="#elements">Elements, Styles, and the Box Model</a></li>
+<li><a href="#device">Device mode: mobile-only issues</a></li>
+<li><a href="#escalation">Turning findings into an escalation</a></li>
+</ul>
+
+<h3>Scope markers summary</h3>
+
+<figure><table class="has-fixed-layout"><thead><tr><th>Scope marker</th><th>What it means in this guide</th></tr></thead><tbody><tr><td>[agent] can handle</td><td>Open the inspector, reproduce an issue, rule out the user's browser/cache/extensions, read the Console and Network tabs, and explain findings to the user.</td></tr><tr><td>[agent] investigates, may escalate</td><td>Use the tabs to identify the cause (error, failed request, layout/spacing, mobile-only) and decide whether it is user-side, a setting, or something that needs a [senior agent].</td></tr><tr><td>Requires escalation</td><td>Anything needing a code fix, a CSS workaround, or a bug filed. [agents] cannot write CSS, and have no access to the bug tracker at all - escalate to a [senior agent] with the details gathered from the inspector.</td></tr></tbody></table></figure>
+
+<h3>Key terms</h3>
+
+<figure><table class="has-fixed-layout"><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>Inspector / DevTools</td><td>The browser's built-in developer tools. Open with right-click &rarr; Inspect (Chrome, Edge, Firefox) or by enabling the Develop menu (Safari).</td></tr><tr><td>Elements</td><td>The panel showing the page's live HTML and the CSS applied to each element.</td></tr><tr><td>Console</td><td>The panel that logs JavaScript errors, warnings, and failed asset loads (404s, mixed content).</td></tr><tr><td>Network</td><td>The panel listing every file the page requests, with size, load time, and status code.</td></tr><tr><td>Selector</td><td>The CSS address of an element (for example <code>.site-title a</code>). Used to point a [senior agent] at the exact element.</td></tr><tr><td>Box Model</td><td>The diagram of an element's content, padding, border, and margin - shows where spacing comes from.</td></tr></tbody></table></figure>
+
+<h3>Decision Table</h3>
+
+<figure><table class="has-fixed-layout"><thead><tr><th>User reports</th><th>What to check</th><th>Go to</th><th>Scope</th></tr></thead><tbody><tr><td>"A button or interactive element does nothing"</td><td>Console for JavaScript errors</td><td><a href="#console">Console tab</a></td><td>Investigates &rarr; escalate</td></tr><tr><td>"An image, font, or style will not load"</td><td>Console + Network for 404s</td><td><a href="#console">Console</a> / <a href="#network">Network</a></td><td>Investigates &rarr; escalate</td></tr><tr><td>"The site is slow to load"</td><td>Network for large/slow resources</td><td><a href="#network">Network tab</a></td><td>Investigates &rarr; escalate</td></tr><tr><td>"Spacing or layout looks wrong"</td><td>Elements + Box Model</td><td><a href="#elements">Elements, Styles, Box Model</a></td><td>Investigates</td></tr><tr><td>"It looks broken only on mobile"</td><td>Device mode</td><td><a href="#device">Device mode</a></td><td>[agent] can handle</td></tr><tr><td>"Is this the site or my browser?"</td><td>Hard reload, disable cache, incognito</td><td><a href="#opening">Opening + ruling out</a></td><td>[agent] can handle</td></tr><tr><td>"I need to report this to a [senior agent]"</td><td>Copy selector, error, request URL, screenshot</td><td><a href="#escalation">Turning findings into an escalation</a></td><td>Escalate</td></tr></tbody></table></figure>
+
+<hr />
+
+<h2 id="what-it-can-do">What the Inspector can and cannot do</h2>
+
+<p><strong>Scope: [agent] can handle.</strong> The inspector shows the page's code and behavior in real time. It is for diagnosis - understanding an issue and gathering details - not for editing the live site.</p>
+
+<p><strong>What it can do</strong></p>
+
+<ul><li>Show the live HTML and the CSS applied to any element.</li><li>Show JavaScript errors and failed file loads in the Console.</li><li>Show which files load slowly or fail in the Network tab.</li><li>Preview how the page behaves at different screen sizes.</li><li>Let you test a change visually before suggesting a built-in way to make it.</li></ul>
+
+<p><strong>What it cannot do</strong></p>
+
+<ul><li>Save anything. Every edit is temporary and local to your browser - reloading reverts it, and it never touches the user's site.</li><li>Make permanent changes - it is not an editor.</li><li>Deliver CSS to a user. [agents] do not write or hand over CSS - see the internal CSS policy guide.</li></ul>
+
+<div style="background-color:#e8f5e9"><p><strong>Helpful Support Guides</strong></p>
+<ul><li>[hosting company] guide: Advanced Browser Troubleshooting - the public page on using developer tools to gather information about a site issue.</li></ul>
+</div>
+
+<hr />
+
+<h2 id="opening">Opening the Inspector and ruling out the browser first</h2>
+
+<p><strong>Scope: [agent] can handle.</strong> Before digging in, open the inspector and first rule out whether the problem is the user's browser, cache, or an extension - not the site. The diagram below routes a symptom to the right tab.</p>
+
+<div style="font-family:inherit;background-color:#f5f4f0;border-radius:10px;padding:20px"><div style="display:flex;flex-direction:column;align-items:center">
+<div style="background-color:#4A90D9;color:#fff;font-size:13px;font-weight:700;padding:12px 18px;border-radius:8px;text-align:center">Unexplained site issue</div>
+<div style="width:2px;height:16px;background-color:#999999"></div>
+<div style="display:flex;flex-direction:row;align-items:center;justify-content:center">
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">No - only this browser</div><div style="width:200px;border:2px solid #2E7D32;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#2E7D32;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] can handle</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Browser, cache, or extension. Have the user clear cache or test in incognito.</div><div style="font-size:10px;font-weight:700;color:#2E7D32;text-align:center;padding:0 6px 8px">&#9733; [agent] can handle</div></div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="position:relative;width:200px;height:116px"><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-bottom:58px solid #F5A623"></div><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-top:58px solid #F5A623"></div><div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10.5px;font-weight:700;line-height:1.25;padding:0 16px">Happens in incognito too?</div></div>
+  <div style="width:30px;height:2px;background-color:transparent"></div>
+  <div style="width:200px"></div>
+</div>
+<div style="font-size:11px;color:#555555;margin:6px 0 2px">Yes - happens everywhere</div>
+<div style="width:2px;height:14px;background-color:#999999"></div>
+<div style="display:flex;flex-direction:row;align-items:center;justify-content:center">
+  <div style="width:200px"></div>
+  <div style="width:30px;height:2px;background-color:transparent"></div>
+  <div style="position:relative;width:200px;height:116px"><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-bottom:58px solid #F5A623"></div><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-top:58px solid #F5A623"></div><div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10.5px;font-weight:700;line-height:1.25;padding:0 18px">Only on mobile?</div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">Yes - phones only</div><div style="width:200px;border:2px solid #2E7D32;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#2E7D32;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] can handle</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Use Device mode to reproduce at the user's screen width.</div><div style="font-size:10px;font-weight:700;color:#2E7D32;text-align:center;padding:0 6px 8px">&#9733; Device mode</div></div></div>
+</div>
+<div style="font-size:11px;color:#555555;margin:6px 0 2px">No - any screen</div>
+<div style="width:2px;height:14px;background-color:#999999"></div>
+<div style="display:flex;flex-direction:row;align-items:center;justify-content:center">
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">No - just looks off</div><div style="width:200px;border:2px solid #F9A825;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#F9A825;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] investigates</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Use Elements, Styles, and the Box Model for spacing and layout.</div><div style="font-size:10px;font-weight:700;color:#F9A825;text-align:center;padding:0 6px 8px">&#9733; Elements</div></div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="position:relative;width:200px;height:116px"><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-bottom:58px solid #F5A623"></div><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-top:58px solid #F5A623"></div><div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10.5px;font-weight:700;line-height:1.25;padding:0 16px">Broken or won't load?</div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="width:200px"></div>
+</div>
+<div style="font-size:11px;color:#555555;margin:6px 0 2px">Yes - errors or missing files</div>
+<div style="width:2px;height:14px;background-color:#999999"></div>
+<div style="display:flex;flex-direction:row;align-items:center;justify-content:center">
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">Dead button / script</div><div style="width:200px;border:2px solid #F9A825;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#F9A825;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] investigates</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Open the Console and read the error.</div><div style="font-size:10px;font-weight:700;color:#F9A825;text-align:center;padding:0 6px 8px">&#9733; Console tab</div></div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="position:relative;width:200px;height:116px"><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-bottom:58px solid #F5A623"></div><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-top:58px solid #F5A623"></div><div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10px;font-weight:700;line-height:1.25;padding:0 14px">Dead button, or slow/missing file?</div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">Slow / missing file</div><div style="width:200px;border:2px solid #F9A825;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#F9A825;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] investigates</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Open the Network tab and check size and status.</div><div style="font-size:10px;font-weight:700;color:#F9A825;text-align:center;padding:0 6px 8px">&#9733; Network tab</div></div></div>
+</div>
+</div></div>
+
+<p><strong>How to open the inspector</strong></p>
+
+<ul><li><strong>Chrome / Edge:</strong> right-click the element &rarr; Inspect, or press F12 (Windows) / Cmd+Option+I (Mac).</li><li><strong>Firefox:</strong> right-click &rarr; Inspect, or Tools &rarr; Browser Tools &rarr; Web Developer Tools.</li><li><strong>Safari:</strong> turn on Settings &rarr; Advanced &rarr; "Show features for web developers," then right-click &rarr; Inspect Element.</li></ul>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<p><strong>Rule out the browser first</strong></p>
+
+<ol><li>Hard reload to bypass the cache (Cmd/Ctrl+Shift+R).</li><li>In the Network tab, tick <strong>Disable cache</strong>, then reload.</li><li>Open the page in a private/incognito window - no extensions, no cache.</li><li>If the issue disappears in incognito, it is likely the user's cache or a browser extension. Have them clear their cache or test in incognito - it is not a site problem.</li></ol>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<p><strong>Common scenarios</strong></p>
+
+<p><strong>Scenario 1 - "It looks off, but maybe only for the user."</strong></p>
+
+<ol><li>Open the user's URL and try to reproduce the issue.</li><li>If you cannot reproduce it, hard reload and try an incognito window.</li><li>If it only appears for the user, guide them to clear their cache or try a different browser - this points to their browser, not the site.</li></ol>
+
+<p><strong>Scenario 2 - "A change I made is not showing up."</strong></p>
+
+<ol><li>Hard reload with Disable cache on to rule out a cached old version of the page.</li><li>If the change still does not show, confirm in the editor that it was actually saved and published.</li><li>If it is saved and published but still missing after a cache-cleared reload, move to the relevant tab to investigate.</li></ol>
+
+<p><strong>Suggested reply:</strong></p>
+
+<blockquote><p>Thanks for the details. To rule out a browser or cache issue on your end, could you try loading the page in a private/incognito window, or clearing your browser cache and reloading? That often resolves display glitches that appear in only one browser. If it still looks wrong after that, let me know and I will dig in further.</p></blockquote>
+
+<div style="background-color:#e6f2fb"><p><strong>When to escalate:</strong> if the issue reproduces everywhere (not just one browser, and still present in incognito) and you cannot find a setting or user-side cause, move to the matching tab, gather the details in <a href="#escalation">Turning findings into an escalation</a>, and escalate to a [senior agent].</p>
+</div>
+
+<div style="background-color:#e8f5e9"><p><strong>Helpful Support Guides</strong></p>
+<ul><li>[hosting company] guide: Advanced Browser Troubleshooting - opening developer tools and gathering information across browsers.</li><li>[hosting company] guide: Browser Issues - clearing cache and general browser troubleshooting to share with users.</li></ul>
+</div>
+
+<hr />
+
+<h2 id="console">Console tab: errors and missing assets</h2>
+
+<p><strong>Scope: [agent] investigates, may escalate.</strong> The Console logs the errors a page hits as it loads - the fastest way to see why an interactive element fails or an asset is missing. The diagram routes the most common error types to an action.</p>
+
+<div style="font-family:inherit;background-color:#f5f4f0;border-radius:10px;padding:20px"><div style="display:flex;flex-direction:column;align-items:center">
+<div style="background-color:#4A90D9;color:#fff;font-size:13px;font-weight:700;padding:12px 18px;border-radius:8px;text-align:center">Red error in the Console</div>
+<div style="width:2px;height:16px;background-color:#999999"></div>
+<div style="display:flex;flex-direction:row;align-items:center;justify-content:center">
+  <div style="width:200px"></div>
+  <div style="width:30px;height:2px;background-color:transparent"></div>
+  <div style="position:relative;width:200px;height:116px"><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-bottom:58px solid #F5A623"></div><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-top:58px solid #F5A623"></div><div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10.5px;font-weight:700;line-height:1.25;padding:0 18px">404 - file not found?</div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">Yes</div><div style="width:200px;border:2px solid #F9A825;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#F9A825;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] investigates</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Find what points to the missing/old URL. User content: fix it. Migration leftover: escalate.</div><div style="font-size:10px;font-weight:700;color:#F9A825;text-align:center;padding:0 6px 8px">&#9733; [agent] investigates</div></div></div>
+</div>
+<div style="font-size:11px;color:#555555;margin:6px 0 2px">No</div>
+<div style="width:2px;height:14px;background-color:#999999"></div>
+<div style="display:flex;flex-direction:row;align-items:center;justify-content:center">
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">Yes</div><div style="width:200px;border:2px solid #2E7D32;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#2E7D32;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] can handle</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Update the embedded http:// resource to https. Usually user content.</div><div style="font-size:10px;font-weight:700;color:#2E7D32;text-align:center;padding:0 6px 8px">&#9733; [agent] can handle</div></div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="position:relative;width:200px;height:116px"><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-bottom:58px solid #F5A623"></div><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-top:58px solid #F5A623"></div><div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10px;font-weight:700;line-height:1.25;padding:0 14px">Mixed content (http on https)?</div></div>
+  <div style="width:30px;height:2px;background-color:transparent"></div>
+  <div style="width:200px"></div>
+</div>
+<div style="font-size:11px;color:#555555;margin:6px 0 2px">No</div>
+<div style="width:2px;height:14px;background-color:#999999"></div>
+<div style="display:flex;flex-direction:row;align-items:center;justify-content:center">
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">No - script error</div><div style="width:200px;border:2px solid #C62828;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#C62828;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">Requires escalation</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Reference/Type/CSP error. Copy the error and file, then escalate to a [senior agent].</div><div style="font-size:10px;font-weight:700;color:#C62828;text-align:center;padding:0 6px 8px">&#9733; Requires escalation</div></div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="position:relative;width:200px;height:116px"><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-bottom:58px solid #F5A623"></div><div style="width:0;height:0;margin:0 auto;border-left:100px solid transparent;border-right:100px solid transparent;border-top:58px solid #F5A623"></div><div style="position:absolute;top:0;right:0;bottom:0;left:0;display:flex;align-items:center;justify-content:center;text-align:center;color:#fff;font-size:10px;font-weight:700;line-height:1.25;padding:0 12px">Blocked by client (ad blocker)?</div></div>
+  <div style="width:30px;height:2px;background-color:#999999"></div>
+  <div style="display:flex;flex-direction:column;align-items:center;width:200px"><div style="font-size:11px;color:#555555;margin-bottom:4px">Yes</div><div style="width:200px;border:2px solid #2E7D32;border-radius:8px;background-color:#fff;overflow:hidden"><div style="background-color:#2E7D32;color:#fff;font-size:11px;font-weight:700;text-align:center;padding:5px 6px">[agent] can handle</div><div style="font-size:10px;color:#333;text-align:center;padding:8px;line-height:1.4">Ad blocker or extension. Test in incognito. Not a site issue.</div><div style="font-size:10px;font-weight:700;color:#2E7D32;text-align:center;padding:0 6px 8px">&#9733; [agent] can handle</div></div></div>
+</div>
+</div></div>
+
+<p><strong>What to check</strong></p>
+
+<ol><li>Open the Console, clear it, and reload the page.</li><li>Red entries are errors; yellow are warnings.</li><li>Read the message and the file or line it points to.</li><li>Note 404s (a file the page expected is missing) and mixed-content warnings (an http resource on an https site).</li></ol>
+
+<p><strong>Top 5 Console errors</strong></p>
+
+<figure><table class="has-fixed-layout"><thead><tr><th>What you see</th><th>What usually causes it</th><th>What it means for support</th></tr></thead><tbody><tr><td><code>Failed to load resource: the server responded with a status of 404 (Not Found)</code></td><td>A file (image, CSS, or JS) the page references no longer exists at that URL - often a deleted media item or an old domain path left over after a migration.</td><td>The asset is missing. Find what references the missing/old URL. User-side if they can re-add or fix it; a migration leftover usually needs a [senior agent].</td></tr><tr><td><code>Mixed Content: ... was loaded over HTTPS, but requested an insecure ... http://</code></td><td>The page is https but something embeds an http:// resource - often a hardcoded image or script in a Custom HTML block or widget.</td><td>The browser blocks it. Have the user change the embedded URL to https. Usually user content.</td></tr><tr><td><code>Uncaught ReferenceError</code> / <code>Uncaught TypeError</code></td><td>A script tried to run something that does not exist or broke - frequently a plugin or third-party script conflict.</td><td>A script is failing. Identify the file/plugin in the error, then escalate - [agents] cannot fix code.</td></tr><tr><td><code>Refused to ... Content Security Policy</code> / a CORS error</td><td>A resource is blocked by a security policy or loaded from a disallowed origin.</td><td>The block may be intentional or a misconfiguration. Capture the error and escalate for confirmation.</td></tr><tr><td><code>net::ERR_BLOCKED_BY_CLIENT</code></td><td>An ad blocker or browser extension blocked the request.</td><td>Not a site issue. Have the user disable the extension or test in incognito.</td></tr></tbody></table></figure>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<p><strong>Common scenarios</strong></p>
+
+<p><strong>Scenario 1 - "A button or the Add Media control does nothing."</strong></p>
+
+<ol><li>Open the Console and reproduce the click.</li><li>If you see <code>ERR_BLOCKED_BY_CLIENT</code>, an extension or ad blocker is the cause - test in incognito and have the user disable it.</li><li>If you see a script error (ReferenceError/TypeError) pointing to a plugin or theme file, copy the error and file name and escalate to a [senior agent].</li></ol>
+
+<p><strong>Scenario 2 - "An image or icon will not show."</strong></p>
+
+<ol><li>Open the Console and look for a 404 on the image file.</li><li>Note the failing URL. If it is an old-domain URL (a migration leftover) or a deleted media file, identify the source.</li><li>If the user can re-add the image or fix the URL in their content, it is user-side. If it is a migration leftover with no user-side fix, escalate.</li></ol>
+
+<p><strong>Scenario 3 - "Images are broken or the site shows as not secure on https."</strong></p>
+
+<ol><li>Open the Console and look for a mixed-content warning.</li><li>Find the <code>http://</code> URL it names - usually in a Custom HTML block, widget, or embed.</li><li>Have the user update that URL to <code>https://</code>; the warning clears once no insecure resources load.</li></ol>
+
+<div style="background-color:#e6f2fb"><p><strong>When to escalate:</strong> script errors (ReferenceError/TypeError) pointing to plugin or theme code, Content Security Policy or CORS blocks, or persistent 404s you cannot trace to user content. Copy the exact error text and the file it names, then escalate to a [senior agent]. [agents] cannot fix code and have no access to the bug tracker to check for or file a bug - the [senior agent] confirms and files the issue if needed. See <a href="#escalation">Turning findings into an escalation</a>.</p>
+</div>
+
+<div style="background-color:#e8f5e9"><p><strong>Helpful Support Guides</strong></p>
+<ul><li>[hosting company] guide: Advanced Browser Troubleshooting - the Console / JavaScript-errors section for users.</li></ul>
+</div>
+
+<hr />
+
+<h2 id="network">Network tab: slow or failed resources</h2>
+
+<p><strong>Scope: [agent] investigates, may escalate.</strong> The Network tab shows every file the page loads, how big it is, how long it took, and its status code - use it for "slow" or "won't load" complaints.</p>
+
+<p><strong>What to check</strong></p>
+
+<ol><li>Open the Network tab, tick <strong>Disable cache</strong>, and reload.</li><li>Sort by <strong>Time</strong> or <strong>Size</strong> to find the heaviest or slowest requests.</li><li>Read the <strong>Status</strong> column for each request.</li><li>A long chain of 301/302 redirects to the same address is a redirect loop.</li></ol>
+
+<figure><table class="has-fixed-layout"><thead><tr><th>Status</th><th>Meaning</th><th>Typical cause</th></tr></thead><tbody><tr><td>200</td><td>OK</td><td>Loaded fine</td></tr><tr><td>301 / 302</td><td>Redirect</td><td>Moved URL; many in a row is a loop</td></tr><tr><td>403</td><td>Forbidden</td><td>Access blocked (permissions or security)</td></tr><tr><td>404</td><td>Not found</td><td>Missing file or page</td></tr><tr><td>500 / 503</td><td>Server error</td><td>Site or server problem - escalate</td></tr></tbody></table></figure>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<p><strong>Common scenarios</strong></p>
+
+<p><strong>Scenario 1 - "My site is slow."</strong></p>
+
+<ol><li>Open the Network tab, tick Disable cache, and reload.</li><li>Sort by Time or Size. If one huge image dominates, that is the cause - guide the user to replace it with an optimized version.</li><li>If many requests are slow or the server response time is high with no single culprit, capture a screenshot and escalate.</li></ol>
+
+<p><strong>Scenario 2 - "A page returns an error or will not open."</strong></p>
+
+<ol><li>Load the URL with the Network tab open and read the main document's status code.</li><li>A 404 means a wrong or deleted URL - usually user-side (fix the link or restore the page).</li><li>A 500 or 503 is a server error - capture the URL and status and escalate to a [senior agent].</li></ol>
+
+<div style="background-color:#e6f2fb"><p><strong>When to escalate:</strong> 500/503 server errors, redirect loops you cannot trace to a setting, or persistent failed requests with no user-side cause. Capture the request URL, the status code, and a Network screenshot, then escalate to a [senior agent]. [agents] have no the bug tracker access to file or check a bug. See <a href="#escalation">Turning findings into an escalation</a>.</p>
+</div>
+
+<div style="background-color:#e8f5e9"><p><strong>Helpful Support Guides</strong></p>
+<ul><li>[hosting company] guide: Advanced Browser Troubleshooting - the HTTP-headers / Network section for users.</li></ul>
+</div>
+
+<hr />
+
+<h2 id="elements">Elements, Styles, and the Box Model</h2>
+
+<p><strong>Scope: [agent] investigates - follow CSS policy.</strong> Use Elements for "it looks wrong" issues - spacing, an element that will not show, or confirming whether a style is actually applied. This is also where you confirm whether a CSS change is taking effect, to set expectations - not to write CSS.</p>
+
+<p><strong>What to check</strong></p>
+
+<ol><li>Click the picker arrow, then click the element. Elements highlights its HTML.</li><li>The Styles pane shows the CSS applied. <strong>Crossed-out</strong> rules are overridden and not in effect; <strong>bold</strong> selectors are the ones taking effect.</li><li>The Box Model (in Computed) shows content, padding, border, and margin - where spacing comes from.</li><li><code>display:none</code> means the element is hidden by CSS; an element absent from the HTML was never output.</li></ol>
+
+<p>Use this to explain to the user what is happening and whether a built-in setting can change it - not to write CSS. If the only fix is code, follow the internal CSS policy guide.</p>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<p><strong>Common scenarios</strong></p>
+
+<p><strong>Scenario 1 - "There is a big gap or too much space."</strong></p>
+
+<ol><li>Inspect the element and read the Box Model.</li><li>Identify whether the space is padding or margin, and which block it belongs to.</li><li>Point the user to the matching block setting (Dimensions &rarr; padding or margin) - no CSS needed.</li></ol>
+
+<p><strong>Scenario 2 - "I added a style and nothing changed."</strong></p>
+
+<ol><li>Inspect the element. In the Styles pane, check whether the user's rule is crossed out (overridden) or not present at all.</li><li>You can explain what is overriding it, but per policy [agents] do not troubleshoot or rewrite user CSS.</li><li>Set expectations, link the internal CSS policy guide, and point to the built-in setting or [partner developer service].</li></ol>
+
+<p><strong>Scenario 3 - "Something disappeared from my page."</strong></p>
+
+<ol><li>Inspect where the element should be.</li><li>If it shows <code>display:none</code>, a setting or the Hide feature is hiding it - check the block's settings.</li><li>If it is not in the HTML at all, it was not published or not added - check the editor.</li></ol>
+
+<div style="background-color:#e6f2fb"><p><strong>When to escalate:</strong> if a visual issue has no built-in fix and looks like a bug, follow the bug path in the internal CSS policy guide - escalate to a [senior agent] with the selector, a screenshot, and the steps. [agents] cannot write the CSS workaround or file the bug themselves (no the bug tracker access).</p>
+</div>
+
+<div style="background-color:#e8f5e9"><p><strong>Helpful Support Guides</strong></p>
+<ul><li>[hosting company] guide: Using Styles - site-wide design changes in the editor.</li><li>[hosting company] guide: Customize Blocks - per-block settings (Dimensions, Color, Typography).</li></ul>
+</div>
+
+<hr />
+
+<h2 id="device">Device mode: mobile-only issues</h2>
+
+<p><strong>Scope: [agent] can handle.</strong> When something breaks only on phones, use device mode to reproduce it on your own screen.</p>
+
+<p><strong>What to check</strong></p>
+
+<ol><li>Toggle the device toolbar (the phone/tablet icon next to the inspector arrow).</li><li>Pick a device preset or set a custom width to match the user's device.</li><li>Remember the caveats: hover states do not exist on touch, some issues only appear on a real device, and emulation is not perfect.</li><li>To reproduce "slow on mobile data," use Network &rarr; throttling to simulate a slower connection.</li></ol>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<p><strong>Common scenarios</strong></p>
+
+<p><strong>Scenario 1 - "It looks broken on my phone."</strong></p>
+
+<ol><li>Open device mode and pick the user's device or screen width.</li><li>Reproduce the overflow or broken layout and identify the wide or fixed-width element.</li><li>Point the user to the block setting or the Hide feature to adjust per device (see the internal CSS policy guide for the Hide feature). If it is genuinely unfixable via settings and looks like a bug, gather the details and escalate.</li></ol>
+
+<p><strong>Scenario 2 - "It works on desktop but not mobile (or the reverse)."</strong></p>
+
+<ol><li>Compare the desktop view with device mode at the user's width.</li><li>If the difference is a hover effect, explain that hover does not work on touch screens.</li><li>If it looks like a stale view, hard reload with Disable cache on.</li></ol>
+
+<div style="background-color:#e6f2fb"><p><strong>When to escalate:</strong> mobile-only breakage with no setting fix that looks like a theme bug. Escalate to a [senior agent] with the device, the screen width, a screenshot, and the steps. [agents] have no the bug tracker access to file the bug. See <a href="#escalation">Turning findings into an escalation</a>.</p>
+</div>
+
+<div style="background-color:#e8f5e9"><p><strong>Helpful Support Guides</strong></p>
+<ul><li>[hosting company] guide: Hide blocks on specific devices - controlling what shows per device, no CSS.</li></ul>
+</div>
+
+<hr />
+
+<h2 id="escalation">Turning findings into an escalation</h2>
+
+<p><strong>Scope: [agent] investigates, then escalates.</strong> The inspector's biggest value for [agents] is producing a precise, reproducible report. [agents] cannot fix code, write CSS, or access the bug tracker at all - so a clean handoff to a [senior agent] is the goal.</p>
+
+<div style="font-family:inherit;background-color:#f5f4f0;border-radius:10px;padding:18px">
+  <div style="font-size:13px;font-weight:700;color:#333333;margin-bottom:16px;text-align:center">Diagnose &rarr; capture &rarr; escalate</div>
+  <table style="border-collapse:collapse;border:0;width:100%"><tbody>
+    <tr>
+      <td style="border:0;width:25%;padding:0 2px 6px;text-align:center;font-size:9px;font-weight:700;color:#555555">1. Reproduce</td>
+      <td style="border:0;width:25%;padding:0 2px 6px;text-align:center;font-size:9px;font-weight:700;color:#555555">2. Diagnose</td>
+      <td style="border:0;width:25%;padding:0 2px 6px;text-align:center;font-size:9px;font-weight:700;color:#555555">3. Capture</td>
+      <td style="border:0;width:25%;padding:0 2px 6px;text-align:center;font-size:9px;font-weight:700;color:#555555">4. Escalate</td>
+    </tr>
+    <tr>
+      <td style="border:0;padding:2px"><div style="background-color:#4A90D9;color:#fff;font-size:9px;font-weight:700;text-align:center;padding:10px 4px;border-radius:8px 0 0 8px">Confirm the issue</div></td>
+      <td style="border:0;padding:2px"><div style="background-color:#F5A623;color:#fff;font-size:9px;font-weight:700;text-align:center;padding:10px 4px">Open the right tab</div></td>
+      <td style="border:0;padding:2px"><div style="background-color:#F5A623;color:#fff;font-size:9px;font-weight:700;text-align:center;padding:10px 4px">Copy the details</div></td>
+      <td style="border:0;padding:2px"><div style="background-color:#2E7D32;color:#fff;font-size:9px;font-weight:700;text-align:center;padding:10px 4px;border-radius:0 8px 8px 0">Hand off to a [senior agent]</div></td>
+    </tr>
+    <tr>
+      <td style="border:0;padding:6px 3px;vertical-align:top;text-align:center;font-size:9px;color:#333;line-height:1.3">Reproduce it; test in incognito to rule out cache/extensions</td>
+      <td style="border:0;padding:6px 3px;vertical-align:top;text-align:center;font-size:9px;color:#333;line-height:1.3">Console, Network, Elements, or Device mode</td>
+      <td style="border:0;padding:6px 3px;vertical-align:top;text-align:center;font-size:9px;color:#333;line-height:1.3">Selector, error text, request URL + status, screenshot, steps, browser/OS</td>
+      <td style="border:0;padding:6px 3px;vertical-align:top;text-align:center;font-size:9px;color:#333;line-height:1.3">Escalation macro. [agents] have no bug tracker access - the [senior agent] confirms, checks the bug tracker, files the bug</td>
+    </tr>
+  </tbody></table>
+</div>
+
+<p><strong>What to capture</strong></p>
+
+<ol><li>The exact error text - in the Console, right-click the error &rarr; Copy.</li><li>The failing request URL and status code - in Network, right-click the request &rarr; Copy &rarr; Copy link address.</li><li>The element selector - in Elements, right-click the element &rarr; Copy &rarr; Copy selector.</li><li>A screenshot of the inspector showing the issue.</li><li>Steps to reproduce, the page URL, and the browser + OS + device.</li><li>Whether it reproduces in incognito (this rules out cache and extensions).</li></ol>
+
+<p>Then escalate to a [senior agent] via the escalation macro. State plainly that [agents] have no access to the bug tracker, so they cannot check for an existing bug or file one - the [senior agent] confirms the issue, checks the bug tracker, and files or links the bug.</p>
+
+<div class="redacted">[hidden, screenshot of internal tool]</div>
+
+<p><strong>Escalation note template</strong></p>
+
+<pre><code>BROWSER INSPECTOR FINDINGS - for [senior agent] review
+Site / URL: [page URL]
+Symptom: [what the user reports]
+Reproduced: [Yes/No]  |  In incognito: [Yes/No]
+Browser / OS / Device: [e.g. Chrome 124 / macOS / desktop, or iPhone 14 / Safari]
+Console error: [exact text + file/line]
+Failed request: [URL] [status code]
+Element selector: [.selector]
+Screenshot: [attached]
+Steps to reproduce:
+1. [step]
+2. [step]
+[agent] checks done: ruled out cache/extension (incognito), checked block settings/Styles, no user-side fix found.
+Note: [agent] has no bug tracker access - [senior agent] to confirm the bug, check the bug tracker, file/link the issue, and provide any tested workaround.</code></pre>
+
+<div style="background-color:#e6f2fb"><p><strong>When to escalate:</strong> any issue that needs a code or CSS fix, a server-side fix, or a bug confirmed and filed. Attach the captured details above and escalate to a [senior agent] via the escalation macro. [agents] do not have the bug tracker access, so confirming and filing the bug is the [senior agent]'s step, not the [agent]'s.</p>
+</div>
+
+<div style="background-color:#e8f5e9"><p><strong>Helpful Support Guides</strong></p>
+<ul><li>the internal CSS policy guide - the bug-vs-design path and the [senior agent] escalation flow for visual issues.</li><li>[hosting company] guide: Advanced Browser Troubleshooting - what to gather for a support report.</li></ul>
+</div>
+
+<hr />
+
+<h2 id="quick-reference">Quick Reference</h2>
+
+<figure><table class="has-fixed-layout"><thead><tr><th>Symptom</th><th>Open</th><th>Do</th><th>Section</th></tr></thead><tbody><tr><td>Button or element does nothing</td><td>Console</td><td>Look for a red error; test in incognito</td><td><a href="#console">Console</a></td></tr><tr><td>Asset or image missing</td><td>Console / Network</td><td>Find the 404 and the failing URL</td><td><a href="#console">Console</a></td></tr><tr><td>Site is slow</td><td>Network</td><td>Disable cache, reload, sort by size/time</td><td><a href="#network">Network</a></td></tr><tr><td>Layout or spacing off</td><td>Elements</td><td>Read the Box Model: padding vs margin &rarr; block setting</td><td><a href="#elements">Elements</a></td></tr><tr><td>Broken only on mobile</td><td>Device mode</td><td>Reproduce at the user's device width</td><td><a href="#device">Device mode</a></td></tr><tr><td>Site or browser?</td><td>-</td><td>Hard reload, Disable cache, incognito</td><td><a href="#opening">Opening</a></td></tr><tr><td>Reporting to a [senior agent]</td><td>All</td><td>Copy selector, error, request URL, screenshot</td><td><a href="#escalation">Escalation</a></td></tr></tbody></table></figure>
+
+</body></html>
